@@ -13,7 +13,17 @@
     <button onclick="connect()">Rejoindre</button>
 </div>
 
-<div id="fragment" style="margin-top:20px; font-weight:bold;"></div>
+<div id="work" style="display:none; margin-top:20px;">
+    <p id="fragment" style="font-weight:bold;"></p>
+
+    <textarea id="subtitleInput"
+              rows="3"
+              cols="50"
+              placeholder="Écrivez le sous-titre ici"></textarea><br><br>
+
+    <button onclick="sendSubtitle()">Envoyer</button>
+    <p id="status"></p>
+</div>
 
 <script>
 let socket = null;
@@ -39,14 +49,33 @@ function connect() {
         const data = JSON.parse(event.data);
 
         if (data.type === "fragment") {
+            document.getElementById("login").style.display = "none";
+            document.getElementById("work").style.display = "block";
             document.getElementById("fragment").innerText =
                 "Fragment attribué : " + data.content;
+        }
+
+        if (data.type === "ack") {
+            document.getElementById("status").innerText = data.message;
         }
     };
 
     socket.onclose = () => {
-        document.getElementById("fragment").innerText = "Déconnecté du serveur";
+        document.getElementById("status").innerText = "Déconnecté du serveur";
     };
+}
+
+function sendSubtitle() {
+    const text = document.getElementById("subtitleInput").value;
+    if (!text) {
+        alert("Veuillez écrire un sous-titre");
+        return;
+    }
+
+    socket.send(JSON.stringify({
+        type: "subtitle",
+        content: text
+    }));
 }
 </script>
 

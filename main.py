@@ -12,7 +12,7 @@ def home():
         return f.read()
 
 # -----------------------
-# Données STC (simples)
+# Données STC
 # -----------------------
 
 connected_subtitlers = {}
@@ -27,6 +27,8 @@ fragments = [
 
 fragment_index = 0
 
+received_subtitles = []  # stockage simple
+
 # -----------------------
 # WebSocket
 # -----------------------
@@ -37,23 +39,42 @@ async def websocket_endpoint(websocket: WebSocket):
 
     await websocket.accept()
     name = None
+    current_fragment = None
 
     try:
         while True:
             data = await websocket.receive_json()
 
+            # Connexion
             if data["type"] == "join":
                 name = data["name"]
                 connected_subtitlers[name] = websocket
                 print(f"[WS] {name} connecté")
 
-                # Attribution du fragment
-                fragment = fragments[fragment_index % len(fragments)]
+                # Attribution fragment
+                current_fragment = fragments[fragment_index % len(fragments)]
                 fragment_index += 1
 
                 await websocket.send_json({
                     "type": "fragment",
-                    "content": fragment
+                    "content": current_fragment
+                })
+
+            # Réception sous-titre
+            elif data["type"] == "subtitle":
+                subtitle_text = data["content"]
+
+                received_subtitles.append({
+                    "name": name,
+                    "fragment": current_fragment,
+                    "subtitle": subtitle_text
+                })
+
+                print(f"[SUBTITLE] {name} → '{subtitle_text}'")
+
+                await websocket.send_json({
+                    "type": "ack",
+                    "message": "Sous-titre reçu 👍"
                 })
 
     except WebSocketDisconnect:
