@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>STC – Métriques des sous-titreurs</title>
+    <style>
+        table {
+            border-collapse: collapse;
+            width: 80%;
+        }
+        th, td {
+            border: 1px solid #aaa;
+            padding: 8px;
+            text-align: center;
+        }
+        th {
+            background: #eee;
+        }
+    </style>
+</head>
+<body>
+
+<h1>📊 Métriques des sous-titreurs</h1>
+
+<table>
+    <thead>
+        <tr>
+            <th>Nom</th>
+            <th>Fragments</th>
+            <th>Mots</th>
+            <th>Temps (s)</th>
+            <th>Vitesse (w/s)</th>
+        </tr>
+    </thead>
+    <tbody id="metricsTable"></tbody>
+</table>
+
+<script>
+const protocol = location.protocol === "https:" ? "wss" : "ws";
+const socket = new WebSocket(`${protocol}://${location.host}/ws`);
+
+socket.onopen = () => {
+    socket.send(JSON.stringify({
+        type: "metrics_client"
+    }));
+};
+
+
+socket.onmessage = (event) => {
+    const data = JSON.parse(event.data);
+
+    if (data.type === "metrics") {
+        updateTable(data.stats);
+    }
+};
+
+function updateTable(stats) {
+    const tbody = document.getElementById("metricsTable");
+    tbody.innerHTML = "";
+
+    for (const name in stats) {
+        const s = stats[name];
+        const speed = s.total_time > 0 ? (s.words / s.total_time).toFixed(2) : "0.00";
+
+        const row = `
+            <tr>
+                <td>${name}</td>
+                <td>${s.fragments}</td>
+                <td>${s.words}</td>
+                <td>${s.total_time.toFixed(2)}</td>
+                <td>${speed}</td>
+            </tr>
+        `;
+        tbody.innerHTML += row;
+    }
+}
+</script>
+
+</body>
+</html>

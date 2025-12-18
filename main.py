@@ -16,6 +16,12 @@ app.mount("/static", StaticFiles(directory="static"), name="static")
 def home():
     with open("static/index.html", "r", encoding="utf-8") as f:
         return f.read()
+    
+@app.get("/metrics", response_class=HTMLResponse)
+def metrics_page():
+    with open("static/metrics.html", "r", encoding="utf-8") as f:
+        return f.read()
+
 
 # -----------------------
 # Données STC
@@ -73,6 +79,17 @@ async def websocket_endpoint(websocket: WebSocket):
     try:
         while True:
             data = await websocket.receive_json()
+            # Client métriques (lecture seule)
+            if data["type"] == "metrics_client":
+                print("[WS] Client métriques connecté")
+
+                # Envoi immédiat de l'état actuel
+                await websocket.send_json({
+                    "type": "metrics",
+                    "stats": subtitlers_stats
+                })
+                continue
+
 
             # -----------------------
             # Connexion sous-titreur
@@ -142,6 +159,14 @@ async def websocket_endpoint(websocket: WebSocket):
                     f"speed={speed:.2f} w/s"
                 )
                 subtitlers_stats[name]["fragment_start"] = time.time()
+                
+                # Diffusion des métriques
+                for ws in connected_subtitlers.values():
+                    await ws.send_json({
+                        "type": "metrics",
+                        "stats": subtitlers_stats
+                    })
+
 
                 # Diffusion du sous-titre final à tous
                 for ws in connected_subtitlers.values():
