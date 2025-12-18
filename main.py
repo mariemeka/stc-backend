@@ -1,6 +1,8 @@
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
+import re
+
 
 app = FastAPI(title="STC - Sous-titrage Collaboratif")
 
@@ -29,6 +31,26 @@ fragment_index = 0
 
 # Liste ordonnée des sous-titres reçus
 merged_subtitles = []
+
+
+def simple_correction(text: str) -> str:
+    text = text.strip()
+
+    # Nettoyage espaces multiples
+    text = re.sub(r"\s+", " ", text)
+
+    # Corriger les espaces avant apostrophe
+    text = re.sub(r"\s+'\s*", "'", text)
+
+    # Majuscule au début
+    if text:
+        text = text[0].upper() + text[1:]
+
+    # Ajouter un point si absent
+    if text and text[-1] not in ".!?":
+        text += "."
+
+    return text
 
 # -----------------------
 # WebSocket
@@ -65,11 +87,11 @@ async def websocket_endpoint(websocket: WebSocket):
             elif data["type"] == "subtitle":
                 subtitle_text = data["content"]
 
-                merged_subtitles.append(subtitle_text)
+                corrected = simple_correction(subtitle_text)
+                merged_subtitles.append(corrected)
 
-                print(f"[FUSION] {name} → '{subtitle_text}'")
+                print(f"[CORRECTION] {name} → '{corrected}'")
 
-                # Sous-titre fusionné
                 final_text = " ".join(merged_subtitles)
 
                 # Diffusion à tous
