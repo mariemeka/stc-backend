@@ -2,37 +2,48 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
-    <title>STC - Sous-titrage collaboratif</title>
+    <title>STC – Sous-titrage collaboratif</title>
 </head>
 <body>
 
-<h1>STC – Sous-titrage collaboratif</h1>
+<h1>STC – Sous-titrage collaboratif (vidéo réelle)</h1>
+
+<video id="videoPlayer" width="480" controls>
+    <source src="/static/video.mp4" type="video/mp4">
+    Votre navigateur ne supporte pas la vidéo.
+</video>
+
+<hr>
 
 <div id="login">
     <input type="text" id="nameInput" placeholder="Votre nom">
     <button onclick="connect()">Rejoindre</button>
 </div>
 
-<div id="work" style="display:none; margin-top:20px;">
+<div id="work" style="display:none;">
     <p id="fragment" style="font-weight:bold;"></p>
 
     <textarea id="subtitleInput"
               rows="3"
-              cols="50"
-              placeholder="Écrivez le sous-titre ici"></textarea><br><br>
+              cols="60"
+              placeholder="Écrivez ce que vous entendez (ou laissez vide si musique)"></textarea>
+    <br><br>
 
     <button onclick="sendSubtitle()">Envoyer</button>
-    <p id="status"></p>
 </div>
 
 <hr>
 
-<h2>Sous-titre final (fusionné)</h2>
-<p id="finalSubtitle"
-   style="font-size:18px; background:#eee; padding:10px;"></p>
+<h2>Fragments disponibles</h2>
+<div id="fragmentsList"></div>
+
 
 <script>
+let completedFragments = new Set();
+let lastFragmentsList = [];
 let socket = null;
+let currentFragmentId = null;
+const video = document.getElementById("videoPlayer");
 
 function connect() {
     const name = document.getElementById("nameInput").value;
@@ -54,34 +65,79 @@ function connect() {
     socket.onmessage = (event) => {
         const data = JSON.parse(event.data);
 
-        if (data.type === "fragment") {
-            document.getElementById("login").style.display = "none";
-            document.getElementById("work").style.display = "block";
-            document.getElementById("fragment").innerText =
-                "Fragment attribué : " + data.content;
+        if (data.type === "fragments_list") {
+            lastFragmentsList = data.fragments;
+            displayFragments(data.fragments);
         }
 
-        if (data.type === "final") {
-            document.getElementById("finalSubtitle").innerText =
-                data.content;
+
+        if (data.type === "fragment") {
+            currentFragmentId = data.fragment_id;
+
+            document.getElementById("login").style.display = "none";
+            document.getElementById("work").style.display = "block";
+
+            video.currentTime = data.start;
+            video.play();
+
+            document.getElementById("fragment").innerText =
+                `Sous-titrer de ${data.start}s à ${data.end}s`;
         }
     };
 }
 
-function sendSubtitle() {
-    const text = document.getElementById("subtitleInput").value;
-    if (!text) {
-        alert("Veuillez écrire un sous-titre");
-        return;
+function displayFragments(fragments) {
+    const list = document.getElementById("fragmentsList");
+    list.innerHTML = "";
+
+    fragments.forEach(f => {
+        if (completedFragments.has(f.id)) return;
+
+        const btn = document.createElement("button");
+        btn.innerText = `Accepter ${f.start}s → ${f.end}s`;
+        btn.onclick = () => acceptFragment(f.id);
+
+        list.appendChild(btn);
+        list.appendChild(document.createElement("br"));
+    });
+}
+
+
+function acceptFragment(id) {
+    if (currentFragmentId !== null) {
+    alert("Terminez le fragment en cours avant d'en accepter un autre.");
+    return;
     }
 
     socket.send(JSON.stringify({
-        type: "subtitle",
+    type: "accept_fragment",
+    fragment_id: id
+}));
+
+}
+
+function sendSubtitle() {
+    if (currentFragmentId === null) {
+        alert("Veuillez accepter un fragment avant d'envoyer.");
+        return;
+    }
+
+    const text = document.getElementById("subtitleInput").value;
+
+    socket.send(JSON.stringify({
+        type: "submit_fragment",
+        fragment_id: currentFragmentId,
         content: text
     }));
 
     document.getElementById("subtitleInput").value = "";
+    completedFragments.add(currentFragmentId);
+    currentFragmentId = null;
+
+    document.getElementById("fragment").innerText = "";
+    displayFragments(lastFragmentsList);
 }
+
 </script>
 
 </body>
