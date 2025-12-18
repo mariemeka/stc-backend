@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <title>STC - Sous-titrage collaboratif</title>
+</head>
+<body>
+
+<h1>STC – Sous-titrage collaboratif</h1>
+
+<div id="login">
+    <input type="text" id="nameInput" placeholder="Votre nom">
+    <button onclick="connect()">Rejoindre</button>
+</div>
+
+<div id="status"></div>
+
+<script>
+let socket = null;
+
+function connect() {
+    const name = document.getElementById("nameInput").value;
+    if (!name) {
+        alert("Veuillez entrer un nom");
+        return;
+    }
+
+   const protocol = location.protocol === "https:" ? "wss" : "ws";
+socket = new WebSocket(`${protocol}://${location.host}/ws`);
+
+
+    socket.onopen = () => {
+        socket.send(JSON.stringify({
+            type: "join",
+            name: name
+        }));
+    };
+
+    socket.onmessage = (event) => {
+        const data = JSON.parse(event.data);
+        document.getElementById("status").innerText = data.message;
+    };
+
+    socket.onclose = () => {
+        document.getElementById("status").innerText = "Déconnecté du serveur";
+    };
+}
+</script>
+
+</body>
+</html>
