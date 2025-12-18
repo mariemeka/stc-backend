@@ -2,7 +2,11 @@ from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 import re
+import time
 
+# -----------------------
+# App FastAPI
+# -----------------------
 
 app = FastAPI(title="STC - Sous-titrage Collaboratif")
 
@@ -17,7 +21,8 @@ def home():
 # Données STC
 # -----------------------
 
-connected_subtitlers = {}
+connected_subtitlers = {}      # name -> websocket
+subtitlers_stats = {}          # name -> metrics
 
 fragments = [
     "Bonjour à tous",
@@ -28,18 +33,19 @@ fragments = [
 ]
 
 fragment_index = 0
-
-# Liste ordonnée des sous-titres reçus
 merged_subtitles = []
 
+# -----------------------
+# Correction simple
+# -----------------------
 
 def simple_correction(text: str) -> str:
     text = text.strip()
 
-    # Nettoyage espaces multiples
+    # Nettoyage des espaces multiples
     text = re.sub(r"\s+", " ", text)
 
-    # Corriger les espaces avant apostrophe
+    # Corriger les espaces avant/après apostrophe
     text = re.sub(r"\s+'\s*", "'", text)
 
     # Majuscule au début
@@ -68,25 +74,52 @@ async def websocket_endpoint(websocket: WebSocket):
         while True:
             data = await websocket.receive_json()
 
-            # Connexion
+            # -----------------------
+            # Connexion sous-titreur
+            # -----------------------
             if data["type"] == "join":
                 name = data["name"]
                 connected_subtitlers[name] = websocket
+
+                # Initialisation des métriques
+                subtitlers_stats[name] = {
+                    "fragments": 0,
+                    "words": 0,
+                    "total_time": 0.0,
+                    "fragment_start": time.time()
+                }
+
                 print(f"[WS] {name} connecté")
 
-                # Attribution du fragment
+                # Attribution du fragment (round-robin simple)
                 current_fragment = fragments[fragment_index % len(fragments)]
                 fragment_index += 1
+
+                subtitlers_stats[name]["fragment_start"] = time.time()
 
                 await websocket.send_json({
                     "type": "fragment",
                     "content": current_fragment
                 })
 
+            # -----------------------
             # Réception sous-titre
-            elif data["type"] == "subtitle":
+            # -----------------------
+            elif data["type"] == "subtitle" and name is not None:
                 subtitle_text = data["content"]
 
+                # --- métriques ---
+                end_time = time.time()
+                start_time = subtitlers_stats[name]["fragment_start"]
+                duration = end_time - start_time
+
+                word_count = len(subtitle_text.split())
+
+                subtitlers_stats[name]["fragments"] += 1
+                subtitlers_stats[name]["words"] += word_count
+                subtitlers_stats[name]["total_time"] += duration
+
+                # Correction + fusion
                 corrected = simple_correction(subtitle_text)
                 merged_subtitles.append(corrected)
 
@@ -94,7 +127,23 @@ async def websocket_endpoint(websocket: WebSocket):
 
                 final_text = " ".join(merged_subtitles)
 
-                # Diffusion à tous
+                # Calcul vitesse
+                speed = (
+                    subtitlers_stats[name]["words"] /
+                    subtitlers_stats[name]["total_time"]
+                    if subtitlers_stats[name]["total_time"] > 0 else 0
+                )
+
+                print(
+                    f"[METRICS] {name} | "
+                    f"fragments={subtitlers_stats[name]['fragments']} | "
+                    f"words={subtitlers_stats[name]['words']} | "
+                    f"time={subtitlers_stats[name]['total_time']:.2f}s | "
+                    f"speed={speed:.2f} w/s"
+                )
+                subtitlers_stats[name]["fragment_start"] = time.time()
+
+                # Diffusion du sous-titre final à tous
                 for ws in connected_subtitlers.values():
                     await ws.send_json({
                         "type": "final",
@@ -104,4 +153,5 @@ async def websocket_endpoint(websocket: WebSocket):
     except WebSocketDisconnect:
         if name:
             connected_subtitlers.pop(name, None)
+            subtitlers_stats.pop(name, None)
             print(f"[WS] {name} déconnecté")
