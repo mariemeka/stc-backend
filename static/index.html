@@ -25,6 +25,12 @@
     <p id="status"></p>
 </div>
 
+<hr>
+
+<h2>Sous-titre final (fusionné)</h2>
+<p id="finalSubtitle"
+   style="font-size:18px; background:#eee; padding:10px;"></p>
+
 <script>
 let socket = null;
 
@@ -55,13 +61,10 @@ function connect() {
                 "Fragment attribué : " + data.content;
         }
 
-        if (data.type === "ack") {
-            document.getElementById("status").innerText = data.message;
+        if (data.type === "final") {
+            document.getElementById("finalSubtitle").innerText =
+                data.content;
         }
-    };
-
-    socket.onclose = () => {
-        document.getElementById("status").innerText = "Déconnecté du serveur";
     };
 }
 
@@ -76,6 +79,8 @@ function sendSubtitle() {
         type: "subtitle",
         content: text
     }));
+
+    document.getElementById("subtitleInput").value = "";
 }
 </script>
 

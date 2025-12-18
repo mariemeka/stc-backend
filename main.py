@@ -27,7 +27,8 @@ fragments = [
 
 fragment_index = 0
 
-received_subtitles = []  # stockage simple
+# Liste ordonnée des sous-titres reçus
+merged_subtitles = []
 
 # -----------------------
 # WebSocket
@@ -51,7 +52,7 @@ async def websocket_endpoint(websocket: WebSocket):
                 connected_subtitlers[name] = websocket
                 print(f"[WS] {name} connecté")
 
-                # Attribution fragment
+                # Attribution du fragment
                 current_fragment = fragments[fragment_index % len(fragments)]
                 fragment_index += 1
 
@@ -64,18 +65,19 @@ async def websocket_endpoint(websocket: WebSocket):
             elif data["type"] == "subtitle":
                 subtitle_text = data["content"]
 
-                received_subtitles.append({
-                    "name": name,
-                    "fragment": current_fragment,
-                    "subtitle": subtitle_text
-                })
+                merged_subtitles.append(subtitle_text)
 
-                print(f"[SUBTITLE] {name} → '{subtitle_text}'")
+                print(f"[FUSION] {name} → '{subtitle_text}'")
 
-                await websocket.send_json({
-                    "type": "ack",
-                    "message": "Sous-titre reçu 👍"
-                })
+                # Sous-titre fusionné
+                final_text = " ".join(merged_subtitles)
+
+                # Diffusion à tous
+                for ws in connected_subtitlers.values():
+                    await ws.send_json({
+                        "type": "final",
+                        "content": final_text
+                    })
 
     except WebSocketDisconnect:
         if name:
