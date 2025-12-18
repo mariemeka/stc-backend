@@ -11,11 +11,30 @@ def home():
     with open("static/index.html", "r", encoding="utf-8") as f:
         return f.read()
 
-# --- Gestion des sous-titreurs connectés ---
+# -----------------------
+# Données STC (simples)
+# -----------------------
+
 connected_subtitlers = {}
+
+fragments = [
+    "Bonjour à tous",
+    "Aujourd’hui nous allons parler",
+    "du sous-titrage collaboratif",
+    "en temps réel",
+    "et de ses avantages"
+]
+
+fragment_index = 0
+
+# -----------------------
+# WebSocket
+# -----------------------
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket):
+    global fragment_index
+
     await websocket.accept()
     name = None
 
@@ -23,15 +42,18 @@ async def websocket_endpoint(websocket: WebSocket):
         while True:
             data = await websocket.receive_json()
 
-            # Enregistrement du sous-titreur
             if data["type"] == "join":
                 name = data["name"]
                 connected_subtitlers[name] = websocket
                 print(f"[WS] {name} connecté")
 
+                # Attribution du fragment
+                fragment = fragments[fragment_index % len(fragments)]
+                fragment_index += 1
+
                 await websocket.send_json({
-                    "type": "info",
-                    "message": f"Bienvenue {name}, connexion réussie."
+                    "type": "fragment",
+                    "content": fragment
                 })
 
     except WebSocketDisconnect:

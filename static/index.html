@@ -13,7 +13,7 @@
     <button onclick="connect()">Rejoindre</button>
 </div>
 
-<div id="status"></div>
+<div id="fragment" style="margin-top:20px; font-weight:bold;"></div>
 
 <script>
 let socket = null;
@@ -25,9 +25,8 @@ function connect() {
         return;
     }
 
-   const protocol = location.protocol === "https:" ? "wss" : "ws";
-socket = new WebSocket(`${protocol}://${location.host}/ws`);
-
+    const protocol = location.protocol === "https:" ? "wss" : "ws";
+    socket = new WebSocket(`${protocol}://${location.host}/ws`);
 
     socket.onopen = () => {
         socket.send(JSON.stringify({
@@ -38,11 +37,15 @@ socket = new WebSocket(`${protocol}://${location.host}/ws`);
 
     socket.onmessage = (event) => {
         const data = JSON.parse(event.data);
-        document.getElementById("status").innerText = data.message;
+
+        if (data.type === "fragment") {
+            document.getElementById("fragment").innerText =
+                "Fragment attribué : " + data.content;
+        }
     };
 
     socket.onclose = () => {
-        document.getElementById("status").innerText = "Déconnecté du serveur";
+        document.getElementById("fragment").innerText = "Déconnecté du serveur";
     };
 }
 </script>
